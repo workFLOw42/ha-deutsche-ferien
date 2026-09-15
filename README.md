@@ -123,8 +123,28 @@
 | `zeitraum_von` | Startdatum des abgedeckten Zeitraums |
 | `zeitraum_bis` | Enddatum des abgedeckten Zeitraums |
 | `ferien_daten_bis` | Letztes Datum mit verfügbaren Feriendaten |
-| `ferien_liste` | Alle Ferien als Liste |
-| `feiertage_liste` | Alle Feiertage als Liste |
+| `ferien_liste` | Alle Ferien als **formatierte Strings**: `"Herbstferien: 2026-11-02 – 2026-11-06"` |
+| `feiertage_liste` | Alle Feiertage als **formatierte Strings**: `"Allerheiligen: 2026-11-01 (Sonntag)"` |
+| `ferien_daten` | Alle Ferien **strukturiert**: `{name, start, end}` — `end` ist inklusiv *(ab v2.5.0)* |
+| `feiertage_daten` | Alle Feiertage **strukturiert**: `{name, datum, wochentag, typ}` *(ab v2.5.0)* |
+
+> [!TIP]
+> **Für Automationen die `*_daten`-Attribute nehmen, nicht die `*_liste`.**
+> Die Listen sind für die Anzeige gedacht. Wer sie in Templates per `split()` wieder
+> zerlegt, macht das Stringformat zum Vertrag — inklusive des Halbgeviertstrichs
+> (U+2013, **kein** Bindestrich) und des Leerzeichens nach dem Doppelpunkt. Ändert sich
+> das Format, brechen solche Templates **still**: sie liefern leere Listen, ohne
+> Fehlermeldung.
+>
+> Beide Varianten stehen dauerhaft nebeneinander, ein Umzug kann also Stelle für
+> Stelle passieren und gegen die alte Variante gegengerechnet werden.
+>
+> ```jinja
+> {%- set ferien = state_attr('sensor.ferien_bayern_ubersicht', 'ferien_daten') or [] %}
+> {%- for f in ferien if f.start <= today and today <= f.end %}
+>   {{ f.name }} bis {{ f.end }}
+> {%- endfor %}
+> ```
 
 </details>
 

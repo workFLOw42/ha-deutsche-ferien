@@ -153,6 +153,17 @@ class FerienCountSensor(_FerienBase):
             attrs["zeitraum_von"] = d.get("von", "")
             attrs["zeitraum_bis"] = d.get("bis", "")
             attrs["ferien_daten_bis"] = d.get("ferien_daten_bis")
+            # Formatierte Strings fuer die Anzeige (Dashboard, Logbuch).
+            #
+            # ACHTUNG beim Aendern: diese beiden Listen werden von Automationen
+            # per split() wieder zerlegt - im HA-Setup dieses Autors an 17
+            # Stellen, in vier verschiedenen Dialekten (": " vs ":" und " – " vs
+            # "–", teils zusaetzlich "(" fuer den Wochentag). Ein Formatwechsel
+            # bricht das STILL: die Templates liefern dann leere Listen, ohne
+            # Fehlermeldung. Der Halbgeviertstrich (U+2013) ist Teil des
+            # Vertrags, kein Bindestrich.
+            #
+            # Fuer neue Auswertungen deshalb die *_daten-Attribute unten nehmen.
             attrs["ferien_liste"] = [
                 f"{f['name']}: {f['start']} – {f['end']}"
                 for f in d.get("ferien", [])
@@ -161,4 +172,21 @@ class FerienCountSensor(_FerienBase):
                 f"{ft['name']}: {ft['datum']} ({ft['wochentag']})"
                 for ft in d.get("feiertage", [])
             ]
+
+            # Strukturierte Daten - dieselbe Information ohne String-Formatierung.
+            #
+            # Additiv eingefuehrt (v2.5.0): die *_liste-Attribute oben bleiben
+            # unveraendert, damit bestehende Templates weiterlaufen. Verbraucher
+            # koennen einzeln umziehen und dabei gegen die alte Variante
+            # gegenrechnen, statt alles auf einmal umstellen zu muessen.
+            #
+            # Felder wie von der API geliefert:
+            #   ferien_daten:    {name, start, end}   - end ist INKLUSIV
+            #   feiertage_daten: {name, datum, wochentag, typ}
+            #
+            # Groesse: beide Listen zusammen rund 4,5 KB, der Sensor liegt damit
+            # bei ~7 KB - unter der 16-KB-Grenze des Recorders fuer
+            # State-Attribute. Bei groesseren Zeitraeumen im Auge behalten.
+            attrs["ferien_daten"] = d.get("ferien", [])
+            attrs["feiertage_daten"] = d.get("feiertage", [])
         return attrs
