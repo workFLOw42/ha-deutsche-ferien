@@ -153,6 +153,10 @@ class FerienCountSensor(_FerienBase):
             attrs["zeitraum_von"] = d.get("von", "")
             attrs["zeitraum_bis"] = d.get("bis", "")
             attrs["ferien_daten_bis"] = d.get("ferien_daten_bis")
+            # true = letzter Abruf fehlgeschlagen, Listen stammen vom letzten
+            # erfolgreichen Abruf (letzter_abruf_ok); neuer Versuch alle 10 Min.
+            attrs["daten_veraltet"] = d.get("daten_veraltet", False)
+            attrs["letzter_abruf_ok"] = d.get("letzter_abruf_ok")
             # Formatierte Strings fuer die Anzeige (Dashboard, Logbuch).
             #
             # ACHTUNG beim Aendern: diese beiden Listen werden von Automationen

@@ -8,6 +8,8 @@ CONF_FEIERTAGE_NATIONAL = "feiertage_national"
 CONF_FEIERTAGE_REGIONAL = "feiertage_regional"
 
 DEFAULT_SCAN_INTERVAL = 86400
+# Nach einem fehlgeschlagenen Abruf: naechster Versuch nach 10 Minuten
+RETRY_INTERVAL = 600
 
 BUNDESLAENDER: dict[str, str] = {
     "BW": "Baden-Württemberg",

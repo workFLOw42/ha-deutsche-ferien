@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -19,6 +19,7 @@ from .const import (
     CONF_FEIERTAGE_REGIONAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    RETRY_INTERVAL,
 )
 from .yaml_writer import write_ferien_yaml
 
@@ -56,6 +57,14 @@ class FerienCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             CONF_FEIERTAGE_REGIONAL, False
         )
         self.last_yaml_path: str | None = None
+
+        # Last successful fetch. If the API fails later (e.g. a timeout at
+        # midnight, seen on 2027-01-01), the sensors keep these lists instead
+        # of going unavailable - holiday dates do not change overnight.
+        self._last_ferien: list[dict[str, Any]] | None = None
+        self._last_feiertage: list[dict[str, Any]] | None = None
+        self._last_range: tuple[date, date] | None = None
+        self._last_success: datetime | None = None
 
         super().__init__(
             hass,
@@ -98,6 +107,23 @@ class FerienCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 feiertage,
             )
         except Exception as err:
+            # Retry soon instead of waiting a whole day for the next run.
+            self.update_interval = timedelta(seconds=RETRY_INTERVAL)
+
+            if self._last_ferien is not None and self._last_range is not None:
+                _LOGGER.warning(
+                    "Update %s failed (%s) - keeping data from %s, "
+                    "retry in %d min",
+                    self.bundesland, err, self._last_success,
+                    RETRY_INTERVAL // 60,
+                )
+                return self._build_result(
+                    self._last_ferien,
+                    self._last_feiertage,
+                    *self._last_range,
+                    stale=True,
+                )
+
             _LOGGER.error(
                 "Error updating %s: %s", self.bundesland, err,
                 exc_info=True,
@@ -106,6 +132,23 @@ class FerienCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 f"Error updating {self.bundesland}: {err}"
             ) from err
 
+        self.update_interval = timedelta(seconds=DEFAULT_SCAN_INTERVAL)
+        self._last_ferien = ferien
+        self._last_feiertage = feiertage
+        self._last_range = (von, bis)
+        self._last_success = datetime.now()
+
+        return self._build_result(ferien, feiertage, von, bis, stale=False)
+
+    def _build_result(
+        self,
+        ferien: list[dict[str, Any]],
+        feiertage: list[dict[str, Any]] | None,
+        von: date,
+        bis: date,
+        stale: bool,
+    ) -> dict[str, Any]:
+        """Compute sensor values for today from the holiday lists."""
         today = date.today()
         today_str = today.isoformat()
 
@@ -124,6 +167,11 @@ class FerienCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "von": von.isoformat(),
             "bis": bis.isoformat(),
             "ferien_daten_bis": last_ferien_date,
+            "daten_veraltet": stale,
+            "letzter_abruf_ok": (
+                self._last_success.isoformat(timespec="seconds")
+                if self._last_success else None
+            ),
             "aktuelle_ferien": None,
             "naechste_ferien": None,
             "naechste_ferien_start": None,
@@ -175,12 +223,13 @@ class FerienCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     break
 
         _LOGGER.info(
-            "Done %s: %d Ferien (bis %s), %d Feiertage, schulfrei=%s",
+            "Done %s: %d Ferien (bis %s), %d Feiertage, schulfrei=%s%s",
             self.bundesland,
             result["ferien_count"],
             last_ferien_date or "?",
             result["feiertage_count"],
             result["heute_schulfrei"],
+            " (veraltete Daten)" if stale else "",
         )
 
         return result
